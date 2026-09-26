@@ -14,6 +14,7 @@ import { transformKeys } from "./src/functions/transformKeys.ts";
 
 import { getDeviceType } from "./src/utils/getDeviceType.ts";
 import { getDeviceIpAddress } from "./src/utils/getDeviceIpAddress.ts";
+import { clearAllCacheEntries } from "./src/cache/sessionCache.ts";
 import { IApiConfig } from "./src/interfaces/IApiConfig.ts";
 
 export class EasyAPIConsumer {
@@ -43,5 +44,9 @@ export class EasyAPIConsumer {
     utils = {
         getDeviceType,
         getDeviceIpAddress,
+    };
+
+    cache = {
+        clearAll: clearAllCacheEntries,
     };
 }

@@ -1,3 +1,5 @@
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function transformKeys(
     obj: unknown,
     transform: (key: string) => string
@@ -6,9 +8,11 @@ export function transformKeys(
     if (Array.isArray(obj))
         return obj.map((item) => transformKeys(item, transform));
     return Object.fromEntries(
-        Object.entries(obj as Record<string, unknown>).map(([k, v]) => [
-            transform(k),
-            transformKeys(v, transform),
-        ])
+        Object.entries(obj as Record<string, unknown>)
+            .filter(([k]) => !DANGEROUS_KEYS.has(k))
+            .map(([k, v]) => [
+                transform(k),
+                transformKeys(v, transform),
+            ])
     );
-}
+}

@@ -13,6 +13,22 @@ declare module "easy-api-consumer" {
         skipSlashRetry?: boolean;
         includesDeviceType?: boolean;
         includesDeviceIpAddress?: boolean;
+
+        /**
+         * Habilita o cache da resposta no SessionStorage.
+         * Não utilize em endpoints que retornam dados sensíveis (PII, tokens, dados financeiros).
+         */
+        useCache?: boolean;
+        /** Tempo máximo de vida do cache em milissegundos (padrão: 15 000 ms) */
+        maxCacheAge?: number;
+        /** Política de envio de cookies/credentials nas requisições (padrão: 'same-origin') */
+        credentials?: RequestCredentials;
+    }
+
+    export interface ICacheEntry<T = unknown> {
+        data: T;
+        timestamp: number;
+        maxAge: number;
     }
 
     export interface IConfig {
@@ -80,6 +96,8 @@ declare module "easy-api-consumer" {
     export function getDeviceType(): DeviceType;
     export function getDeviceIpAddress(): Promise<string>;
 
+    export function clearAllCacheEntries(): void;
+
     export class EasyAPIConsumer {
         api: IApi;
         noAuth: typeof noAuth;
@@ -105,6 +123,10 @@ declare module "easy-api-consumer" {
         utils: {
             getDeviceType: typeof getDeviceType,
             getDeviceIpAddress: typeof getDeviceIpAddress,
+        };
+
+        cache: {
+            clearAll: typeof clearAllCacheEntries,
         };
     }
 }

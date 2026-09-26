@@ -6,6 +6,7 @@ import { AUTH_EVENTS } from "./constants.ts";
 import { ApiError } from "./types/api.ts";
 import { getDeviceType } from "./utils/getDeviceType.ts";
 import { getDeviceIpAddress } from "./utils/getDeviceIpAddress.ts";
+import { getCacheEntry, setCacheEntry } from "./cache/sessionCache.ts";
 
 export async function request<T = unknown>(
     method: string,
@@ -22,6 +23,8 @@ export async function request<T = unknown>(
         camelCase = false,
         bodyAsIs = false,
         skipSlashRetry = false,
+        useCache = false,
+        credentials = 'same-origin',
     } = options;
 
     const url: string = path;
@@ -55,7 +58,7 @@ export async function request<T = unknown>(
             ? setTimeout(() => controller.abort(), timeout)
             : undefined;
     if (signal) {
-        signal.addEventListener('abort', () => controller.abort());
+        signal.addEventListener('abort', () => controller.abort(), { once: true });
     }
     const combinedSignal = timeout > 0 ? controller.signal : signal;
 
@@ -66,65 +69,79 @@ export async function request<T = unknown>(
             )
             : undefined;
 
-    const doFetch = (href: string): Promise<Response> =>
-        fetch(href, {
-            method,
-            credentials: 'include', /* Send session cookie; dual approach with Bearer (as above) */
-            headers: reqHeaders,
-            body: isFormData
-                ? (body as FormData)
-                : serializedBody,
-            signal: combinedSignal,
-        });
+    try {
+        if (useCache) {
+            const cached = getCacheEntry<T>(url);
+            if (cached !== null) return cached;
+        }
 
-    let response = await doFetch(url);
+        const doFetch = (href: string): Promise<Response> =>
+            fetch(href, {
+                method,
+                credentials,
+                headers: reqHeaders,
+                body: isFormData
+                    ? (body as FormData)
+                    : serializedBody,
+                signal: combinedSignal,
+            });
 
-    if (
-        !skipSlashRetry &&
-        (response.status === 404 || response.status === 405) &&
-        path.startsWith('/')
-    ) {
-        response = await doFetch(path);
-    };
+        let response = await doFetch(url);
 
-    if (timeoutId != null) clearTimeout(timeoutId);
+        const SAFE_RETRY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+        if (
+            !skipSlashRetry &&
+            SAFE_RETRY_METHODS.has(method.toUpperCase()) &&
+            (response.status === 404 || response.status === 405) &&
+            path.startsWith('/')
+        ) {
+            response = await doFetch(path);
+        }
 
-    if (response.status === 401 && auth !== false && !silent401) {
-        clearAuthToken();
-        window.dispatchEvent(
-            new CustomEvent(AUTH_EVENTS.UNAUTHORIZED, { detail: response })
-        );
-    };
+        if (response.status === 401 && auth !== false && !silent401) {
+            clearAuthToken();
+            window.dispatchEvent(
+                new CustomEvent(AUTH_EVENTS.UNAUTHORIZED, { detail: response })
+            );
+        }
 
-    let detail: string | Record<string, unknown> | null = null;
-    const contentType = response.headers.get('content-type');
+        let detail: string | Record<string, unknown> | null = null;
+        const contentType = response.headers.get('content-type');
 
-    if (!response.ok) {
-        if (contentType?.includes('application/json')) {
-            try {
-                const data = await response.json();
-                detail =
-                    data.detail != null
-                        ? data.detail
-                        : data.message != null
-                            ? data.message
-                            : data;
-                if (typeof detail !== 'string' && typeof detail === 'object')
-                    detail = detail as Record<string, unknown>;
-            } catch {
+        if (!response.ok) {
+            if (contentType?.includes('application/json')) {
+                try {
+                    const data = await response.json();
+                    detail =
+                        data.detail != null
+                            ? data.detail
+                            : data.message != null
+                                ? data.message
+                                : data;
+                    if (typeof detail !== 'string' && typeof detail === 'object')
+                        detail = detail as Record<string, unknown>;
+                } catch {
+                    detail = await response.text();
+                }
+            } else {
                 detail = await response.text();
             }
-        } else {
-            detail = await response.text();
-        };
 
-        throw new ApiError(response.status, detail, response);
-    };
+            throw new ApiError(response.status, detail, response);
+        }
 
-    if (contentType?.includes('application/json')) {
-        const data = await (response.json() as Promise<unknown>);
-        return toSnakeCase(data) as T;
-    };
+        if (contentType?.includes('application/json')) {
+            const data = await (response.json() as Promise<unknown>);
 
-    return response.text() as unknown as T;
+            if (useCache) {
+                setCacheEntry(url, data, options.maxCacheAge ?? 15_000);
+            }
+
+            return toSnakeCase(data) as T;
+        }
+
+        return response.text() as unknown as T;
+    } finally {
+        if (timeoutId != null) clearTimeout(timeoutId);
+    }
 }
