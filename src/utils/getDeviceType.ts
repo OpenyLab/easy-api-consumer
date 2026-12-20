@@ -1,6 +1,10 @@
-import { DeviceType } from "../types/deviceType";
+import type { DeviceType } from "../types/deviceType.ts";
 
 export function getDeviceType(): DeviceType {
+    if (typeof navigator === 'undefined') {
+        return "unknown";
+    }
+
     const userAgent = navigator.userAgent.toLowerCase();
 
     if (/android/.test(userAgent)) {
@@ -24,4 +28,4 @@ export function getDeviceType(): DeviceType {
     }
 
     return "unknown";
-};
+}
