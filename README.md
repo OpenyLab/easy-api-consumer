@@ -1,22 +1,21 @@
-# Easy API Consumer - A Node.js library for simplified HTTP requests, authentication, and API communication.
+# Easy API Consumer - A Node.js library for simplified HTTP requests, authentication, interceptors, and API communication.
 
-> Oficial Repo: https://github.com/OpenyLab/easy-api-consumer
+> Official Repo: https://github.com/OpenyLab/easy-api-consumer
 
 ---
 
 ## Resources
 
-- HTTP Client — Simplified interface for making GET, POST, PUT, PATCH and DELETE requests.
-- Session Storage Cache — Built-in client-side caching with custom TTL (`maxCacheAge`), tab isolation, and automatic quota cleanup.
-- Security Hardening — Safe `same-origin` default credentials, Prototype Pollution mitigation, IPv4/IPv6 validation with timeouts, and idempotent-only slash retries.
-- Authentication — Built-in authentication token management with helpers to get, set and clear tokens.
-- Authenticated Requests — Easily enable or disable authentication on individual requests.
-- Device Information — Utilities for detecting the device type and retrieving the client's validated IPv4 or IPv6 address.
-- Flexible Configuration — Configure a base API URL and customize request behavior according to your application's needs.
-- Reusable API Layer — Organize and reuse API endpoints without repeating request configuration.
-- Strict TypeScript Support — Fully typed API interface (`IRequestOptions`, `ICacheEntry`) for strong compile-time validation.
-- Lightweight & Simple — Designed to provide the features you need without unnecessary complexity.
-- Centralized API Management — Keep authentication, API configuration, caching, and request handling in one place.
+- **HTTP Client** — Simplified interface for making `GET`, `POST`, `PUT`, `PATCH` and `DELETE` requests with query `params` support.
+- **Interceptors Pipeline** — Native `request`, `response`, and `error` interceptors with predictable FIFO execution, dynamic `enable`/`disable`, and `eject`/`remove`.
+- **Automatic Refresh Token** — Detects `401 Unauthorized`, queues concurrent requests under a single refresh call, updates stored credentials, and retries pending requests without infinite loops.
+- **Centralized Token Management** — Automatic `Authorization: Bearer {access_token}` injection with pluggable storage (`ITokenStorage`) and per-request opt-out (`noAuth`).
+- **Automatic Client Headers** — Injects `device-platform` (`Phone` | `Tablet` | `Desktop`) and `eac-version` (`MAJOR.MINOR.PATCH`) on every request (overridable per request).
+- **Smart Session Storage Cache** — Built-in client-side caching with custom TTL (`maxCacheAge`), tab isolation, quota cleanup, and automatic invalidation on write operations (`POST`, `PUT`, `PATCH`, `DELETE`).
+- **Security Hardening** — Safe `same-origin` default credentials, Prototype Pollution mitigation, IPv4/IPv6 validation with timeouts, and idempotent-only slash retries.
+- **Strict TypeScript Support** — Fully typed API (`IApiConfig`, `IAuthConfig`, `IRequestOptions`, `IRequestConfig`, `ICacheEntry`) and Node.js ESM compatibility.
+
+---
 
 ## Installation
 
@@ -24,261 +23,208 @@
 npm install easy-api-consumer
 ```
 
-## Example Usage
-
-### 1. Define your request interfaces
-
-Create interfaces for the authentication payloads:
-
-```ts
-// @/interfaces/ILogin.ts
-
-export interface ILoginBody {
-  email: string;
-  password: string;
-}
-
-export interface IRegisterBody {
-  username: string;
-  email: string;
-  password: string;
-}
-```
-
 ---
 
-### 2. Configure the API client
+## Quick Setup (Recommended)
 
-Initialize `EasyAPIConsumer` with your API's base URL and expose the utilities you need throughout your application:
+Get up and running in seconds with a centralized client, automatic token refresh, and interceptors:
 
 ```ts
 // @/lib/api.ts
+import { EasyAPIConsumer, ApiError } from "easy-api-consumer";
 
-import { EasyAPIConsumer } from "easy-api-consumer";
-
-const easyApi = new EasyAPIConsumer({
+export const easyApi = new EasyAPIConsumer({
   baseURL: "https://api.site.com",
+  timeout: 15_000,
+  auth: {
+    refreshEndpoint: "/auth/refresh",
+    onAuthFailure: () => {
+      // Redirect to login or clear session state
+      window.location.href = "/login";
+    },
+  },
 });
 
-const { api, noAuth, utils, token, cache } = easyApi;
-
-const { getDeviceType, getDeviceIpAddress } = utils;
-
-const {
-  getAuthToken,
-  setAuthToken,
-  clearAuthToken,
-} = token;
-
-const { clearAll: clearCache } = cache;
-
-export {
-  api,
-  noAuth,
-  getAuthToken,
-  setAuthToken,
-  clearAuthToken,
-  getDeviceType,
-  getDeviceIpAddress,
-  clearCache,
-};
-```
-
-> `EasyAPIConsumer` handles API configuration, authentication token management, session caching, and device information utilities for you.
-
----
-
-### 3. Create your API endpoints
-
-You can organize your endpoints by feature. For example, authentication-related requests can be grouped into an `authApi` object:
-
-```ts
-// @/lib/endpoints/auth.ts
-
-import { api } from "../api";
-import {
-  ILoginBody,
-  IRegisterBody,
-} from "@/interfaces/ILogin";
-
-export const authApi = {
-  login: (body: ILoginBody) =>
-    api.post(
-      "/auth/login",
-      body,
-      {
-        includesDeviceIpAddress: true,
-        includesDeviceType: true,
-        auth: false,
-      }
-    ),
-
-  register: (body: IRegisterBody) =>
-    api.post(
-      "/auth/register",
-      body,
-      {
-        auth: false,
-      }
-    ),
-
-  me: () =>
-    api.get(
-      "/auth/me",
-      {
-        includesDeviceIpAddress: true,
-      }
-    ),
-
-  logout: () =>
-    api.post(
-      "/auth/logout",
-      {
-        includesDeviceIpAddress: true,
-      }
-    ),
-};
-```
-
-### 4. Using the endpoints
-
-Once the endpoints are defined, requests can be made directly from your application:
-
-```ts
-import { authApi } from "@/lib/endpoints/auth";
-
-const login = async () => {
-  const response = await authApi.login({
-    email: "user@example.com",
-    password: "password",
-  });
-
-  console.log(response);
-};
-```
-
-This approach keeps the API layer organized and makes it easier to maintain and scale as your application grows.
-
----
-
-## Session Storage Cache
-
-Starting in v1.3.0, `easy-api-consumer` includes a client-side caching mechanism based on the browser's `sessionStorage`.
-
-### Features
-- **Tab Isolation:** Cached data lives only within the current browser tab/session and is automatically discarded when the tab or browser is closed.
-- **Prefix Isolation:** All cache keys use the `eac:cache:` prefix to avoid collisions with other data in `sessionStorage`.
-- **Custom TTL (`maxCacheAge`):** Configure cache expiration on a per-request basis (default: `15000` ms / 15 seconds). Expired entries are automatically evicted upon read.
-- **Storage Quota Recovery:** If a `QuotaExceededError` occurs, the library automatically purges cached entries to reclaim space.
-
-> **Security Warning:** Do not enable caching on endpoints returning sensitive data (PII, tokens, financial or confidential records).
-
-### Cache Usage Example
-
-```ts
-import { EasyAPIConsumer } from "easy-api-consumer";
-
-const easyApi = new EasyAPIConsumer({
-  baseURL: "https://api.example.com",
+// Optional: attach a global error interceptor
+easyApi.interceptors.error.use((error, ctx) => {
+  if (error instanceof ApiError) {
+    console.error(`[HTTP ${error.status}] ${ctx.config.url}:`, error.detail);
+  }
 });
 
-const { api } = easyApi;
+export const { api, noAuth, token, cache, utils, interceptors } = easyApi;
+```
 
-// Request with default cache duration (15 seconds)
+Then use `api` anywhere in your app:
+
+```ts
+import { api, noAuth } from "@/lib/api";
+
+// Public request (skips Authorization header)
+const health = await api.get("/health", noAuth);
+
+// Authenticated request (auto-injects Bearer token, device-platform, and eac-version)
 const users = await api.get("/users", {
+  params: { page: 1, limit: 20 },
   useCache: true,
 });
 
-// Request with custom cache duration (1 minute / 60,000 ms)
+// Mutation automatically invalidates related /users cache entries
+await api.post("/users", { name: "Alice" });
+```
+
+---
+
+## Interceptors (v1.4.0+)
+
+Each `EasyAPIConsumer` instance exposes `interceptors` with three isolated channels (`request`, `response`, `error`) executed in predictable FIFO registration order:
+
+```ts
+// 1. Request Interceptor: modify headers, params, or config before sending
+const reqId = easyApi.interceptors.request.use((config) => {
+  config.headers["x-request-id"] = crypto.randomUUID();
+  config.params = { ...config.params, locale: "en-US" };
+  return config;
+});
+
+// 2. Response Interceptor: inspect or transform response data
+easyApi.interceptors.response.use((data, context) => {
+  console.log(`Status ${context.status} from ${context.config.url}`);
+  return data;
+});
+
+// 3. Error Interceptor: centralize error logging or return a fallback value
+easyApi.interceptors.error.use((error, context) => {
+  if (context.status === 503) {
+    return { fallback: true }; // Recovers from error
+  }
+  // Returning undefined keeps propagating the error
+});
+
+// Manage interceptors dynamically
+easyApi.interceptors.request.disable(reqId);
+easyApi.interceptors.request.enable(reqId);
+easyApi.interceptors.request.eject(reqId);
+```
+
+---
+
+## Automatic Refresh Token & Token Management (v1.4.0+)
+
+Configure `auth` in `EasyAPIConsumer` to handle `401 Unauthorized` responses automatically:
+
+- **Concurrency Control:** If multiple requests fail with `401` simultaneously, only **one** refresh request is sent. All pending requests wait for that promise and are retried with the new `access_token`.
+- **Loop Prevention:** The refresh endpoint never intercepts itself, and retried requests (`_isAuthRetry`) will not trigger infinite refresh cycles.
+- **Custom Storage (`ITokenStorage`):** Works with `localStorage` by default in browsers, or any custom sync/async storage (memory, `sessionStorage`, SecureStore, Redis, etc.) for Node.js/SSR/Mobile.
+
+```ts
+import { EasyAPIConsumer, type ITokenStorage } from "easy-api-consumer";
+
+let accessToken: string | null = null;
+let refreshToken: string | null = null;
+
+const memoryStorage: ITokenStorage = {
+  getAccessToken: () => accessToken,
+  setAccessToken: (t) => { accessToken = t; },
+  getRefreshToken: () => refreshToken,
+  setRefreshToken: (t) => { refreshToken = t; },
+  clearTokens: () => { accessToken = null; refreshToken = null; },
+};
+
+const easyApi = new EasyAPIConsumer({
+  baseURL: "https://api.site.com",
+  auth: {
+    tokenStorage: memoryStorage,
+    refreshEndpoint: "/auth/refresh",
+    // Or use a custom handler:
+    // onRefreshToken: async (rt) => ({ accessToken: "...", refreshToken: "..." }),
+    onAuthFailure: (err) => {
+      console.error("Session expired:", err);
+    },
+  },
+});
+```
+
+---
+
+## Automatic Headers (`device-platform` & `eac-version`) (v1.4.0+)
+
+Every request automatically includes:
+- `device-platform`: Automatically detected as `'Phone'`, `'Tablet'`, or `'Desktop'` via `getDevicePlatform()`.
+- `eac-version`: Centralized package version in `MAJOR.MINOR.PATCH` format (e.g., `1.4.0` via `EAC_VERSION`).
+
+Both can be manually overridden per request:
+
+```ts
+await api.get("/metrics", {
+  headers: {
+    "device-platform": "Tablet",
+    "eac-version": "1.4.0",
+  },
+});
+```
+
+---
+
+## Session Storage Cache (v1.3.0+ / Enhanced in v1.4.0)
+
+- **Tab Isolation & Prefixing:** Cached data is stored in `sessionStorage` under the `eac:cache:` prefix and cleared when the tab closes.
+- **Custom TTL (`maxCacheAge`):** Default `15000` ms (15 seconds).
+- **Smart Mutation Invalidation (v1.4.0+):** Successful `POST`, `PUT`, `PATCH`, and `DELETE` requests automatically invalidate related cached `GET` entries (disable per request with `invalidateCacheOnMutation: false`).
+- **Storage Quota Recovery:** Automatically purges library cache entries if `QuotaExceededError` occurs.
+
+> **Security Warning:** Do not enable caching on endpoints returning sensitive data (PII, tokens, financial or confidential records).
+
+```ts
+// Cached for 1 minute
 const categories = await api.get("/categories", {
   useCache: true,
   maxCacheAge: 60_000,
 });
-```
 
-### Clearing the Cache
-
-You can manually clear all library cache entries from `sessionStorage` at any time:
-
-```ts
-// Via EasyAPIConsumer instance
+// Clear all library cache entries manually
 easyApi.cache.clearAll();
-
-// Or via standalone utility function
-import { clearAllCacheEntries } from "easy-api-consumer";
-clearAllCacheEntries();
 ```
 
 ---
 
-## Security & Best Practices (v1.3.0+)
+## Security & Best Practices
 
-### Cross-Origin Credentials Policy
-- **Default:** `credentials: 'same-origin'` (changed from `'include'` in v1.3.0 for enhanced security against cross-origin cookie leakage).
-- If your application communicates with a backend hosted on another origin or subdomain and requires cookies or authorization headers to be included, set `credentials: "include"` explicitly:
-
-```ts
-const profile = await api.get("/profile", {
-  credentials: "include",
-});
-```
-
-### Strict TypeScript Options
-All HTTP methods (`api.get`, `api.post`, `api.put`, `api.patch`, `api.delete`) are strictly typed to `options?: IRequestOptions`. Arbitrary parameters will trigger TypeScript compile-time errors.
-
-### Safe Retries
-Automatic trailing slash retries (`skipSlashRetry`) are restricted exclusively to idempotent HTTP methods (`GET`, `HEAD`, `OPTIONS`) to prevent accidental duplicate mutation requests (`POST`, `PUT`, `PATCH`, `DELETE`).
-
-### Prototype Pollution Mitigation
-Object key transformation functions (`toCamelCase`, `toSnakeCase`, `transformKeys`) safely ignore dangerous prototype keys (`__proto__`, `constructor`, `prototype`).
+- **Cross-Origin Credentials:** Defaults to `credentials: 'same-origin'`. Pass `credentials: 'include'` explicitly when cross-origin cookies are required.
+- **Safe Retries:** Trailing-slash retries (`skipSlashRetry`) are restricted to idempotent methods (`GET`, `HEAD`, `OPTIONS`).
+- **Prototype Pollution Mitigation:** `toCamelCase`, `toSnakeCase`, and `transformKeys` ignore `__proto__`, `constructor`, and `prototype`.
 
 ---
 
 ## Request Options (`IRequestOptions`)
 
-All request methods accept an optional `IRequestOptions` configuration object:
-
 | Option | Type | Default | Description |
 |---|:---:|:---:|---|
-| `auth` | `boolean` | `true` | When `true`, automatically sends the bearer token in the `Authorization` header. |
-| `useCache` | `boolean` | `false` | When `true`, caches response data in `sessionStorage`. Do not use for sensitive data. |
-| `maxCacheAge` | `number` | `15000` | Lifetime of cached response in milliseconds (e.g. `60000` for 1 minute). |
-| `credentials` | `RequestCredentials` | `'same-origin'` | Cookie/credential transmission policy (`'same-origin'`, `'include'`, `'omit'`). |
-| `includesDeviceIpAddress` | `boolean` | `false` | Retrieves and attaches the client's validated IPv4 or IPv6 address in the `Device-Ip-Address` header with a 5-second timeout safeguard. |
-| `includesDeviceType` | `boolean` | `false` | Attaches the client device type in the `Device-Type` header. |
-| `headers` | `Record<string, string>` | `{}` | Custom HTTP headers to merge into the request. |
+| `params` | `Record<string, string \| number \| boolean \| null \| undefined>` | `undefined` | Query string parameters appended to the URL. |
+| `auth` | `boolean` | `true` | Automatically injects `Authorization: Bearer {access_token}`. |
+| `skipAuthRefresh` | `boolean` | `false` | Disables automatic refresh token attempt on `401` for this request. |
+| `silent401` | `boolean` | `false` | Suppresses automatic token clearance and `auth:unauthorized` event on `401`. |
+| `useCache` | `boolean` | `false` | Caches `GET` responses in `sessionStorage`. |
+| `maxCacheAge` | `number` | `15000` | Cache TTL in milliseconds. |
+| `invalidateCacheOnMutation` | `boolean` | `true` | Invalidates related cache entries after `POST`, `PUT`, `PATCH`, `DELETE`. |
+| `credentials` | `RequestCredentials` | `'same-origin'` | Cookie/credential policy (`'same-origin'`, `'include'`, `'omit'`). |
+| `includesDeviceIpAddress` | `boolean` | `false` | Attaches validated IPv4/IPv6 in `device-ip-address` header (5s timeout). |
+| `includesDeviceType` | `boolean` | `false` | Attaches `DeviceType` (`android`, `ios`, `windows`, `macos`, `linux`, `unknown`) in `device-type`. |
+| `headers` | `Record<string, string>` | `{}` | Custom HTTP headers (can override `device-platform` and `eac-version`). |
 | `signal` | `AbortSignal` | `undefined` | Custom signal to cancel the request. |
-| `timeout` | `number` | `undefined` | Request timeout duration in milliseconds. |
-| `silent401` | `boolean` | `false` | When `true`, suppresses automatic token clearance or errors on 401 Unauthorized responses. |
-| `camelCase` | `boolean` | `true` | Automatically converts response payload keys from snake_case to camelCase. |
-| `bodyAsIs` | `boolean` | `false` | Sends body as-is without automatic snake_case serialization. |
-| `skipSlashRetry` | `boolean` | `false` | Prevents retrying the request with/without a trailing slash on 404/405 (only applied to idempotent methods). |
+| `timeout` | `number` | `30000` | Request timeout in milliseconds. |
+| `camelCase` | `boolean` | `false` | Sends body without `toSnakeCase` conversion when `true`. |
+| `bodyAsIs` | `boolean` | `false` | Sends raw body without key transformation. |
+| `skipSlashRetry` | `boolean` | `false` | Disables trailing-slash retry on 404/405 for idempotent methods. |
 
 ---
 
-### `includesDeviceIpAddress?: boolean`
+## Documentation (v1.4.0)
 
-Whether to include the client's IP address (IPv4 or IPv6) in the request headers. When enabled, the IP address is validated against standard IPv4/IPv6 formats and sent via the `Device-Ip-Address` header. Includes an internal 5-second timeout to protect against hung network requests.
+- [Release Notes (UPDATE_1_4.md)](./docs/versions/UPDATE_1_4.md)
+- [Practical Examples (EXAMPLE_1_4.md)](./docs/examples/EXAMPLE_1_4.md)
+- [Changelog (CHANGELOG_1_4.md)](./docs/changelog/CHANGELOG_1_4.md)
 
----
-
-### `includesDeviceType?: boolean`
-
-An optional boolean setting that determines whether the client's device type should be included in the request headers.
-
-When enabled, the device type is added to the `Device-Type` header. The value is an array containing one or more of the following device types:
-
-* `android`
-* `ios`
-* `windows`
-* `macos`
-* `linux`
-* `unknown`
-
-The supported device types are defined by the `DeviceType` type:
-```ts
-export type DeviceType = "android" | "ios" | "windows" | "macos" | "linux" | "unknown";
-```
 ---
 
 ## License
@@ -288,8 +234,6 @@ This project is licensed under the GPL-3.0 License.
 ## Credits
 
 The implementation of `request.ts` was based on code originally created by [SorPuti](https://github.com/SorPuti).
-
-The code was adapted for this project.
 
 > The original code did not specify a usage license. This credit is provided as attribution to the original author.
 
