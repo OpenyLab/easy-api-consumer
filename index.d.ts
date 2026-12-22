@@ -1,9 +1,42 @@
-import { DeviceType } from "./src/types/deviceType";
+import type { DeviceType } from "./src/types/deviceType.ts";
+import type { DevicePlatform } from "./src/types/devicePlatform.ts";
+import type { IAuthConfig, ITokenPair, ITokenStorage } from "./src/interfaces/IAuthConfig.ts";
+import type {
+    ErrorInterceptorHandler,
+    IErrorContext,
+    IInterceptorEntry,
+    IInterceptorOptions,
+    IRequestConfig,
+    IResponseContext,
+    RequestInterceptorHandler,
+    ResponseInterceptorHandler,
+} from "./src/interfaces/IInterceptor.ts";
+import type { InterceptorManager, InterceptorRegistry } from "./src/interceptors/InterceptorManager.ts";
+import type { TokenManager } from "./src/token/TokenManager.ts";
 
 declare module "easy-api-consumer" {
+    export type {
+        DeviceType,
+        DevicePlatform,
+        IAuthConfig,
+        ITokenPair,
+        ITokenStorage,
+        IRequestConfig,
+        IResponseContext,
+        IErrorContext,
+        RequestInterceptorHandler,
+        ResponseInterceptorHandler,
+        ErrorInterceptorHandler,
+        IInterceptorOptions,
+        IInterceptorEntry,
+    };
+
+    export const EAC_VERSION: string;
+
     export interface IRequestOptions {
         body?: unknown;
         headers?: Record<string, string>;
+        params?: Record<string, string | number | boolean | null | undefined>;
         signal?: AbortSignal;
         timeout?: number;
         auth?: boolean;
@@ -23,6 +56,13 @@ declare module "easy-api-consumer" {
         maxCacheAge?: number;
         /** Política de envio de cookies/credentials nas requisições (padrão: 'same-origin') */
         credentials?: RequestCredentials;
+
+        /** Desabilita a tentativa automática de refresh token em caso de 401 */
+        skipAuthRefresh?: boolean;
+        /** Invalida entradas de cache relacionadas após operações de escrita (padrão: true) */
+        invalidateCacheOnMutation?: boolean;
+        interceptors?: InterceptorRegistry;
+        authManager?: TokenManager;
     }
 
     export interface ICacheEntry<T = unknown> {
@@ -31,9 +71,15 @@ declare module "easy-api-consumer" {
         maxAge: number;
     }
 
-    export interface IConfig {
-        baseURL?: string;
+    export interface IApiConfig {
+        baseURL: string;
+        auth?: IAuthConfig;
+        headers?: Record<string, string>;
+        timeout?: number;
+        credentials?: RequestCredentials;
     }
+
+    export type IConfig = IApiConfig;
 
     export interface IApi {
         get<T = unknown>(
@@ -65,7 +111,8 @@ declare module "easy-api-consumer" {
         ): Promise<T>;
     }
 
-    export function createApi(config?: IConfig): IApi;
+    export function createApi(config: IApiConfig): IApi;
+    export function createInterceptors(): InterceptorRegistry;
 
     export const noAuth: {
         auth: false;
@@ -80,6 +127,9 @@ declare module "easy-api-consumer" {
     export function getAuthToken(): string | null;
     export function setAuthToken(token: string): void;
     export function clearAuthToken(): void;
+    export function getRefreshToken(): string | null;
+    export function setRefreshToken(token: string): void;
+    export function clearRefreshToken(): void;
 
     export function snakeToCamel(value: string): string;
     export function toCamelCase<T = unknown>(obj: T): T;
@@ -95,14 +145,21 @@ declare module "easy-api-consumer" {
 
     export function getDeviceType(): DeviceType;
     export function getDeviceIpAddress(): Promise<string>;
+    export function getDevicePlatform(): DevicePlatform;
 
     export function clearAllCacheEntries(): void;
+    export function invalidateRelatedCache(url: string): void;
+
+    export { InterceptorManager, InterceptorRegistry, TokenManager };
 
     export class EasyAPIConsumer {
         api: IApi;
         noAuth: typeof noAuth;
+        readonly version: string;
+        readonly interceptors: InterceptorRegistry;
+        readonly authManager: TokenManager;
 
-        constructor(config?: IConfig);
+        constructor(config: IApiConfig);
 
         request: typeof request;
 
@@ -110,6 +167,9 @@ declare module "easy-api-consumer" {
             getAuthToken: typeof getAuthToken;
             setAuthToken: typeof setAuthToken;
             clearAuthToken: typeof clearAuthToken;
+            getRefreshToken: typeof getRefreshToken;
+            setRefreshToken: typeof setRefreshToken;
+            clearRefreshToken: typeof clearRefreshToken;
         };
 
         functions: {
@@ -121,12 +181,14 @@ declare module "easy-api-consumer" {
         };
 
         utils: {
-            getDeviceType: typeof getDeviceType,
-            getDeviceIpAddress: typeof getDeviceIpAddress,
+            getDeviceType: typeof getDeviceType;
+            getDeviceIpAddress: typeof getDeviceIpAddress;
+            getDevicePlatform: typeof getDevicePlatform;
         };
 
         cache: {
-            clearAll: typeof clearAllCacheEntries,
+            clearAll: typeof clearAllCacheEntries;
+            invalidateRelated: typeof invalidateRelatedCache;
         };
     }
 }

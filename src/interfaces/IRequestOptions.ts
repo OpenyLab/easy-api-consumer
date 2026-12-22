@@ -1,6 +1,10 @@
+import type { InterceptorRegistry } from "../interceptors/InterceptorManager.ts";
+import type { TokenManager } from "../token/TokenManager.ts";
+
 export interface IRequestOptions {
     body?: unknown;
     headers?: Record<string, string>;
+    params?: Record<string, string | number | boolean | null | undefined>;
     signal?: AbortSignal;
     timeout?: number;
     auth?: boolean;
@@ -25,4 +29,16 @@ export interface IRequestOptions {
     // Impl Security 1.3
     /** Política de envio de cookies/credentials nas requisições (padrão: 'same-origin') */
     credentials?: RequestCredentials;
+
+    // Impl 1.4 — Interceptors, Refresh Token & Cache Invalidation
+    /** Desabilita a tentativa automática de refresh token em caso de 401 */
+    skipAuthRefresh?: boolean;
+    /** Invalida entradas de cache relacionadas após operações de escrita (POST, PUT, PATCH, DELETE). Padrão: true */
+    invalidateCacheOnMutation?: boolean;
+    /** Registro de interceptors associado à requisição */
+    interceptors?: InterceptorRegistry;
+    /** Gerenciador de tokens associado à requisição */
+    authManager?: TokenManager;
+    /** @internal Controle interno para evitar loops infinitos de retry após refresh */
+    _isAuthRetry?: boolean;
 }

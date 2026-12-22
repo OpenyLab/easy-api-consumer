@@ -1,6 +1,10 @@
-import { ICacheEntry } from "../interfaces/ICacheEntry.ts";
+import type { ICacheEntry } from "../interfaces/ICacheEntry.ts";
 
 const CACHE_PREFIX = "eac:cache:";
+
+function hasSessionStorage(): boolean {
+    return typeof sessionStorage !== "undefined";
+}
 
 /**
  * Gera a chave do cache com prefixo padronizado.
@@ -14,6 +18,8 @@ function buildKey(url: string): string {
  * Retorna `null` se não existir ou estiver expirado (e remove a entrada expirada).
  */
 export function getCacheEntry<T = unknown>(url: string): T | null {
+    if (!hasSessionStorage()) return null;
+
     const key = buildKey(url);
     const raw = sessionStorage.getItem(key);
 
@@ -43,6 +49,8 @@ export function setCacheEntry<T = unknown>(
     data: T,
     maxAge: number
 ): void {
+    if (!hasSessionStorage()) return;
+
     const key = buildKey(url);
 
     const entry: ICacheEntry<T> = {
@@ -65,10 +73,51 @@ export function setCacheEntry<T = unknown>(
 }
 
 /**
+ * Remove entradas de cache relacionadas a uma URL após operações de escrita
+ * (`POST`, `PUT`, `PATCH`, `DELETE`).
+ */
+export function invalidateRelatedCache(url: string): void {
+    if (!hasSessionStorage()) return;
+
+    const cleanUrl = url.split("?")[0].replace(/\/+$/, "");
+    if (!cleanUrl) return;
+
+    // Calcula URL da coleção pai (ex: /users/123 -> /users), preservando a raiz/origem
+    let parentUrl: string | null = null;
+    const withoutProtocol = cleanUrl.replace(/^https?:\/\/[^/]+/i, "");
+    const segments = withoutProtocol.split("/").filter(Boolean);
+    if (segments.length > 1) {
+        const lastSlash = cleanUrl.lastIndexOf("/");
+        if (lastSlash > 0) {
+            parentUrl = cleanUrl.slice(0, lastSlash);
+        }
+    }
+
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (!key?.startsWith(CACHE_PREFIX)) continue;
+
+        const cachedUrl = key.slice(CACHE_PREFIX.length).split("?")[0].replace(/\/+$/, "");
+        const matchesExact = cachedUrl === cleanUrl;
+        const matchesChild = cachedUrl.startsWith(`${cleanUrl}/`);
+        const matchesParent = parentUrl !== null && cachedUrl === parentUrl;
+
+        if (matchesExact || matchesChild || matchesParent) {
+            keysToRemove.push(key);
+        }
+    }
+
+    keysToRemove.forEach((key) => sessionStorage.removeItem(key));
+}
+
+/**
  * Remove todas as entradas de cache criadas por este módulo.
  * Não afeta outros dados do SessionStorage.
  */
 export function clearAllCacheEntries(): void {
+    if (!hasSessionStorage()) return;
+
     const keysToRemove: string[] = [];
 
     for (let i = 0; i < sessionStorage.length; i++) {

@@ -1,8 +1,12 @@
 export class ApiError extends Error {
+    readonly status: number;
+    readonly detail: string | Record<string, unknown> | null;
+    readonly response: Response;
+
     constructor(
-        public readonly status: number,
-        public readonly detail: string | Record<string, unknown> | null,
-        public readonly response: Response
+        status: number,
+        detail: string | Record<string, unknown> | null,
+        response: Response
     ) {
         const message =
             typeof detail === 'string'
@@ -13,6 +17,9 @@ export class ApiError extends Error {
         super(message, {
             cause: message
         });
+        this.status = status;
+        this.detail = detail;
+        this.response = response;
         this.name = 'ApiError';
         Object.setPrototypeOf(this, ApiError.prototype);
     }
