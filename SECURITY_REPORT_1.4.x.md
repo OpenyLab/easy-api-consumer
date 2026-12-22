@@ -2,7 +2,9 @@
 
 **Data da Auditoria:** 21/12/2026  
 **Versão Analisada:** `1.4.0` (`package.json`)  
-**Escopo:** Inspeção estática integral do código-fonte, configurações, testes e dependências (sem alteração de arquivos do projeto).
+**Escopo:** Inspeção estática integral do código-fonte, configurações, testes e dependências (sem alteração de arquivos do projeto).  
+> **Status:** Em andamento.  
+> **Previsão:** v1.4.2 - v1.4.3.  
 
 ---
 

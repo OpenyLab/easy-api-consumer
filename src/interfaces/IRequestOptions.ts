@@ -13,24 +13,24 @@ export interface IRequestOptions {
     bodyAsIs?: boolean;
     skipSlashRetry?: boolean;
 
-    // Impl new 1.2 headers
+    // ? v1.2.x
     includesDeviceType?: boolean; // device-type Headers
     includesDeviceIpAddress?: boolean; // device-ip-address Headers
 
-    // Impl CACHE Storage 1.3 (SessionStorage — limpo ao fechar a aba)
+    // ? v1.3.x - CACHE Storage (SessionStorage — limpo ao fechar a aba)
     /**
      * Habilita o cache da resposta no SessionStorage.
      * Não utilize em endpoints que retornam dados sensíveis (PII, tokens, dados financeiros).
-     */
+    */
     useCache?: boolean;
     /** Tempo máximo de vida do cache em milissegundos (padrão: 15 000 ms) */
     maxCacheAge?: number;
 
-    // Impl Security 1.3
+    // ? v1.3.x - Security
     /** Política de envio de cookies/credentials nas requisições (padrão: 'same-origin') */
     credentials?: RequestCredentials;
 
-    // Impl 1.4 — Interceptors, Refresh Token & Cache Invalidation
+    // ? v1.4.x — Interceptors, Refresh Token & Cache Invalidation
     /** Desabilita a tentativa automática de refresh token em caso de 401 */
     skipAuthRefresh?: boolean;
     /** Invalida entradas de cache relacionadas após operações de escrita (POST, PUT, PATCH, DELETE). Padrão: true */
@@ -41,4 +41,9 @@ export interface IRequestOptions {
     authManager?: TokenManager;
     /** @internal Controle interno para evitar loops infinitos de retry após refresh */
     _isAuthRetry?: boolean;
+
+    // ? v1.4.1
+    showEACVersion?: boolean;
+    ngrokSkipBrowserWarning?: boolean;
+    includesDevicePlatform?: boolean; // device-platform Headers
 }
