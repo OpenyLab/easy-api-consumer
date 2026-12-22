@@ -48,30 +48,37 @@ export async function request<T = unknown>(
     } = options;
 
     const initialHeaders: Record<string, string> = {
-        'ngrok-skip-browser-warning': '1',
-        'api-consumer': 'Easy-API-Consumer',
-        ...(!hasHeaderCaseInsensitive(headers, 'device-platform')
+        // ? v1.4.1 - Opcional, mas recomendado para identificar a plataforma do dispositivo.
+        ...(options.includesDevicePlatform && !hasHeaderCaseInsensitive(headers, 'device-platform')
             ? { 'device-platform': getDevicePlatform() }
             : {}),
-        ...(!hasHeaderCaseInsensitive(headers, 'eac-version')
+
+        // ? v1.4.1 - Recomendado apenas para fins de rastreamento e análise, não deve ser usado para autenticação ou autorização.
+        ...(options.showEACVersion && !hasHeaderCaseInsensitive(headers, 'eac-version')
             ? { 'eac-version': EAC_VERSION }
             : {}),
+
+        // ! v1.4.1 - Opcional, recomendado apenas para debug e rastreamento, não deve ser usado para autenticação ou autorização.
+        ...(options.ngrokSkipBrowserWarning && !hasHeaderCaseInsensitive(headers, 'ngrok-skip-browser-warning')
+            ? { 'ngrok-skip-browser-warning': '1' }
+            : {}),
+
+        // ? v1.2.x
+        ...(options.includesDeviceIpAddress && !hasHeaderCaseInsensitive(headers, 'device-ip-address')
+            ? { 'device-ip-address': await getDeviceIpAddress() }
+            : {}),
+
+        // ? v1.2.x
+        ...(options.includesDeviceType && !hasHeaderCaseInsensitive(headers, 'device-type')
+            ? { 'device-type': getDeviceType() }
+            : {}),
+
         ...headers,
     };
 
     const isInitialFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     if (!isInitialFormData && !hasHeaderCaseInsensitive(initialHeaders, 'content-type')) {
         initialHeaders['Content-Type'] = 'application/json';
-    }
-
-    if (options.includesDeviceIpAddress) {
-        const deviceIpAddress = await getDeviceIpAddress();
-        initialHeaders['device-ip-address'] = deviceIpAddress;
-    }
-
-    if (options.includesDeviceType) {
-        const deviceType = getDeviceType();
-        initialHeaders['device-type'] = deviceType;
     }
 
     if (auth !== false && !hasHeaderCaseInsensitive(initialHeaders, 'authorization')) {
